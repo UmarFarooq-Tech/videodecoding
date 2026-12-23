@@ -3,18 +3,17 @@ import pygame
 import cv2
 import numpy as np
 
-# ---------- SETTINGS ----------
 VIDEO = sys.argv[1] if len(sys.argv) > 1 else "vd.mp4"
 COLS = 110
 FONT_SIZE = 11
 BG = (5, 5, 20)
 INTRO = 1.0
-RAMP = " .:-=+*#%@"  # dark -> bright
+RAMP = " .:-=+*#%@"
 HIDE_BLACKOUTS = True
-COLOR_LEVELS = 6  # 6x6x6 = 216 colors max, jitna kam utna fast
-SAT_BOOST = 1.4   # color ko thora zyada vibrant karne ke liye
-# ------------------------------
- 
+COLOR_LEVELS = 6
+SAT_BOOST = 1.4
+
+
 def find_box(path):
     cap = cv2.VideoCapture(path)
     y0 = x0 = 10 ** 9
@@ -34,6 +33,7 @@ def find_box(path):
     cap.release()
     return y0, y1 + 1, x0, x1 + 1
 
+
 def load_frames(path):
     y0, y1, x0, x1 = find_box(path)
     rows = int(COLS * (y1 - y0) / (x1 - x0) * 0.5)
@@ -47,9 +47,7 @@ def load_frames(path):
         crop = f[y0:y1, x0:x1]
         g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
         bright.append(g.mean())
-        # gray for char selection
         small_g = cv2.resize(g, (COLS, rows), interpolation=cv2.INTER_AREA)
-        # color for character color - BGR -> RGB
         small_c = cv2.resize(crop, (COLS, rows), interpolation=cv2.INTER_AREA)
         small_c = cv2.cvtColor(small_c, cv2.COLOR_BGR2RGB)
         raw_gray.append(small_g.astype(np.float32))
@@ -64,21 +62,14 @@ def load_frames(path):
         if HIDE_BLACKOUTS and is_dark and last is not None:
             frames.append(last)
             continue
-        # 1. char index from brightness
         norm = np.clip((g - lo) / max(hi - lo, 1), 0, 1)
         char_idx = (norm * (len(RAMP) - 1)).astype(int)
-
-        # 2. color quantized + saturation boost
-        # color ko 0-5 range me le aao taake cache ho sake
         color_q = (c.astype(np.float32) / 255.0 * (COLOR_LEVELS - 1)).astype(int)
-        # saturation boost: gray se door le jao
-        # simple trick: mean se door karo
-        # isko yahan skip karte hain taake speed bani rahe, neeche color use hoga
-
         last = (char_idx, color_q)
         frames.append(last)
     cap.release()
     return frames, fps, rows
+
 
 def main():
     pygame.init()
@@ -88,18 +79,15 @@ def main():
     screen = pygame.display.set_mode((COLS * cw, rows * ch))
     pygame.display.set_caption("ASCII Eyes - Color")
 
-    # glyph cache: (char, r, g, b) -> surface
-    # color ko wapis 0-255 me convert karte waqt thora bright karenge
     glyph_cache = {}
+    step = 255 // (COLOR_LEVELS - 1)
+
     def get_glyph(char_idx, r_q, g_q, b_q):
         key = (char_idx, r_q, g_q, b_q)
         if key not in glyph_cache:
-            # quantize wapis 0-255 me, aur thora boost
-            step = 255 // (COLOR_LEVELS - 1)
             r = min(255, int(r_q * step * SAT_BOOST))
             g = min(255, int(g_q * step * SAT_BOOST))
             b = min(255, int(b_q * step * SAT_BOOST))
-            # agar color bohat dark hai to thora lighten karo taake nazar aaye
             if r + g + b < 90:
                 r, g, b = min(255, r + 40), min(255, g + 40), min(255, b + 40)
             glyph_cache[key] = font.render(RAMP[char_idx], True, (r, g, b))
@@ -133,6 +121,7 @@ def main():
         clock.tick(fps)
 
     pygame.quit()
+
 
 if __name__ == "__main__":
     main()
